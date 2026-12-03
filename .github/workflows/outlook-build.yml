@@ -1,0 +1,78 @@
+name: Build classic Outlook add-in
+on:
+  push:
+    branches: [outlook-2024-stability]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86, x64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.arch }}
+      - name: Build native release DLL and smoke test
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory build | Out-Null
+          cl.exe /nologo /std:c++17 /O2 /MT /EHsc /DUNICODE /D_UNICODE /LD modern/addin.cpp /Fo:build/addin.obj /link /DEF:modern/exports.def /OUT:build/KeepOutlookRunning.dll
+          if ($LASTEXITCODE -ne 0) { throw 'DLL build failed' }
+          cl.exe /nologo /std:c++17 /O2 /MT /EHsc /DUNICODE /D_UNICODE modern/smoke.cpp /Fo:build/smoke.obj /Fe:build/smoke.exe user32.lib uuid.lib
+          if ($LASTEXITCODE -ne 0) { throw 'Smoke test build failed' }
+          & ./build/smoke.exe (Resolve-Path ./build/KeepOutlookRunning.dll).Path
+          if ($LASTEXITCODE -ne 0) { throw 'Smoke test failed' }
+      - name: Test per-user registration and unregistration
+        shell: pwsh
+        run: |
+          $regsvr = if ('${{ matrix.arch }}' -eq 'x86') { "$env:WINDIR\SysWOW64\regsvr32.exe" } else { "$env:WINDIR\System32\regsvr32.exe" }
+          $dll = (Resolve-Path ./build/KeepOutlookRunning.dll).Path
+          $proc = Start-Process -FilePath $regsvr -ArgumentList @('/s', ('"{0}"' -f $dll)) -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw 'Registration failed' }
+          $key = 'HKCU:\Software\Microsoft\Office\Outlook\Addins\KeepOutlookRunningCOMAddin.Connect'
+          if ((Get-ItemProperty -Path $key).LoadBehavior -ne 3) { throw 'Wrong LoadBehavior' }
+          $proc = Start-Process -FilePath $regsvr -ArgumentList @('/s', '/u', ('"{0}"' -f $dll)) -Wait -PassThru
+          if ($proc.ExitCode -ne 0 -or (Test-Path $key)) { throw 'Unregistration failed' }
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory package | Out-Null
+          Copy-Item build/KeepOutlookRunning.dll,modern/install.ps1,modern/README.md package/
+          Set-Content -Path package/architecture.txt -Value '${{ matrix.arch }}' -Encoding ascii
+          Compress-Archive -Path package/* -DestinationPath KeepOutlookRunning-${{ matrix.arch }}.zip
+          $hash = (Get-FileHash -Algorithm SHA256 KeepOutlookRunning-${{ matrix.arch }}.zip).Hash.ToLowerInvariant()
+          Set-Content -Encoding ascii -Path KeepOutlookRunning-${{ matrix.arch }}.zip.sha256 -Value "$hash  KeepOutlookRunning-${{ matrix.arch }}.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KeepOutlookRunning-${{ matrix.arch }}
+          path: |
+            KeepOutlookRunning-${{ matrix.arch }}.zip
+            KeepOutlookRunning-${{ matrix.arch }}.zip.sha256
+          if-no-files-found: error
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Ensure tag belongs to the development branch
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/outlook-2024-stability
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.sha256 --title "$GITHUB_REF_NAME" --generate-notes
