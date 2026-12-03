@@ -9,29 +9,31 @@ permissions:
 jobs:
   build:
     runs-on: windows-2022
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: [x86, x64]
     steps:
       - uses: actions/checkout@v4
       - uses: ilammy/msvc-dev-cmd@v1
         with:
-          arch: ${{ matrix.arch }}
+          arch: x64
       - name: Build native release DLL and smoke test
         shell: pwsh
         run: |
           New-Item -ItemType Directory build | Out-Null
-          cl.exe /nologo /std:c++17 /O2 /MT /EHsc /DUNICODE /D_UNICODE /LD modern/addin.cpp /Fo:build/addin.obj /link /DEF:modern/exports.def /OUT:build/KeepOutlookRunning.dll
-          if ($LASTEXITCODE -ne 0) { throw 'DLL build failed' }
-          cl.exe /nologo /std:c++17 /O2 /MT /EHsc /DUNICODE /D_UNICODE modern/smoke.cpp /Fo:build/smoke.obj /Fe:build/smoke.exe user32.lib uuid.lib
-          if ($LASTEXITCODE -ne 0) { throw 'Smoke test build failed' }
-          & ./build/smoke.exe (Resolve-Path ./build/KeepOutlookRunning.dll).Path
-          if ($LASTEXITCODE -ne 0) { throw 'Smoke test failed' }
+          cmd /c 'cl.exe /nologo /std:c++17 /O2 /MT /EHsc /DUNICODE /D_UNICODE /LD modern\addin.cpp /Fo:build\addin.obj /link /DEF:modern\exports.def /OUT:build\KeepOutlookRunning.dll > build\compile.log 2>&1'
+          $rc = $LASTEXITCODE
+          Get-Content build/compile.log | ForEach-Object { Write-Host $_; if ($_ -match 'error (C|LNK)[0-9]+|fatal error') { Write-Host "::error::$_" } }
+          if ($rc -ne 0) { throw "DLL build failed ($rc)" }
+          cmd /c 'cl.exe /nologo /std:c++17 /O2 /MT /EHsc /DUNICODE /D_UNICODE modern\smoke.cpp /Fo:build\smoke.obj /Fe:build\smoke.exe user32.lib uuid.lib > build\smoke-build.log 2>&1'
+          $rc = $LASTEXITCODE
+          Get-Content build/smoke-build.log | ForEach-Object { Write-Host $_; if ($_ -match 'error (C|LNK)[0-9]+|fatal error') { Write-Host "::error::$_" } }
+          if ($rc -ne 0) { throw "Smoke test build failed ($rc)" }
+          cmd /c 'build\smoke.exe build\KeepOutlookRunning.dll > build\smoke.log 2>&1'
+          $rc = $LASTEXITCODE
+          Get-Content build/smoke.log | ForEach-Object { Write-Host $_; if ($_ -match '^FAIL') { Write-Host "::error::$_" } }
+          if ($rc -ne 0) { throw "Smoke test failed ($rc)" }
       - name: Test per-user registration and unregistration
         shell: pwsh
         run: |
-          $regsvr = if ('${{ matrix.arch }}' -eq 'x86') { "$env:WINDIR\SysWOW64\regsvr32.exe" } else { "$env:WINDIR\System32\regsvr32.exe" }
+          $regsvr = "$env:WINDIR\System32\regsvr32.exe"
           $dll = (Resolve-Path ./build/KeepOutlookRunning.dll).Path
           $proc = Start-Process -FilePath $regsvr -ArgumentList @('/s', ('"{0}"' -f $dll)) -Wait -PassThru
           if ($proc.ExitCode -ne 0) { throw 'Registration failed' }
@@ -44,16 +46,16 @@ jobs:
         run: |
           New-Item -ItemType Directory package | Out-Null
           Copy-Item build/KeepOutlookRunning.dll,modern/install.ps1,modern/README.md package/
-          Set-Content -Path package/architecture.txt -Value '${{ matrix.arch }}' -Encoding ascii
-          Compress-Archive -Path package/* -DestinationPath KeepOutlookRunning-${{ matrix.arch }}.zip
-          $hash = (Get-FileHash -Algorithm SHA256 KeepOutlookRunning-${{ matrix.arch }}.zip).Hash.ToLowerInvariant()
-          Set-Content -Encoding ascii -Path KeepOutlookRunning-${{ matrix.arch }}.zip.sha256 -Value "$hash  KeepOutlookRunning-${{ matrix.arch }}.zip"
+          Set-Content -Path package/architecture.txt -Value 'x64' -Encoding ascii
+          Compress-Archive -Path package/* -DestinationPath KeepOutlookRunning-x64.zip
+          $hash = (Get-FileHash -Algorithm SHA256 KeepOutlookRunning-x64.zip).Hash.ToLowerInvariant()
+          Set-Content -Encoding ascii -Path KeepOutlookRunning-x64.zip.sha256 -Value "$hash  KeepOutlookRunning-x64.zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: KeepOutlookRunning-${{ matrix.arch }}
+          name: KeepOutlookRunning-x64
           path: |
-            KeepOutlookRunning-${{ matrix.arch }}.zip
-            KeepOutlookRunning-${{ matrix.arch }}.zip.sha256
+            KeepOutlookRunning-x64.zip
+            KeepOutlookRunning-x64.zip.sha256
           if-no-files-found: error
   release:
     if: startsWith(github.ref, 'refs/tags/v')

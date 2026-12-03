@@ -1,13 +1,12 @@
 param([switch]$Uninstall)
 $ErrorActionPreference = 'Stop'
 $arch = (Get-Content -Raw (Join-Path $PSScriptRoot 'architecture.txt')).Trim()
-if ($arch -notin @('x86','x64')) { throw 'Invalid package architecture.' }
+if ($arch -ne 'x64') { throw 'This installer supports the x64 package only.' }
 if ($arch -eq 'x64' -and -not [Environment]::Is64BitOperatingSystem) { throw 'This package requires 64-bit Windows.' }
 if (Get-Process OUTLOOK -ErrorAction SilentlyContinue) { throw 'Close Outlook completely before installing or uninstalling.' }
 $folder = Join-Path $env:LOCALAPPDATA "KeepOutlookRunning\$arch"
 $installed = Join-Path $folder 'KeepOutlookRunning.dll'
-if ($arch -eq 'x86' -and [Environment]::Is64BitOperatingSystem) { $regsvr = Join-Path $env:WINDIR 'SysWOW64\regsvr32.exe' }
-else { $regsvr = Join-Path $env:WINDIR 'System32\regsvr32.exe' }
+$regsvr = Join-Path $env:WINDIR 'System32\regsvr32.exe'
 if ($Uninstall) {
     if (!(Test-Path -LiteralPath $installed)) { throw "Installed DLL not found: $installed" }
     $p = Start-Process -FilePath $regsvr -ArgumentList @('/s','/u',('"{0}"' -f $installed)) -Wait -PassThru

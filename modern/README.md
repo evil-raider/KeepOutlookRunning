@@ -4,7 +4,7 @@ This branch contains a native COM add-in for **classic Outlook for Windows**. Th
 
 ## Install on Windows 11
 
-1. Download the matching `KeepOutlookRunning-x64.zip` or `KeepOutlookRunning-x86.zip` from a successful GitHub Actions run (Artifacts) or a GitHub Release. Match **Outlook's** bitness, not Windows': in Outlook see File → Office Account → About Outlook.
+1. Download the matching `KeepOutlookRunning-x64.zip` from a successful GitHub Actions run (Artifacts) or a GitHub Release. This package requires **64-bit Outlook** as well as 64-bit Windows; check File → Office Account → About Outlook.
 2. Close Outlook completely, including its tray process. Extract the zip. Open PowerShell as your normal user in the extracted directory and run:
    ```powershell
    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
@@ -25,11 +25,11 @@ To uninstall, close Outlook and run `powershell.exe -NoProfile -ExecutionPolicy 
 
 ## Build and release
 
-Pushing to `outlook-2024-stability` builds x86 and x64 on GitHub Actions. Each job compiles a release DLL with the static MSVC runtime, runs a COM/window-lifecycle smoke test, exercises per-user registration, and uploads a zip plus SHA-256 file as an artifact. The GitHub-hosted runner does not need Outlook, MFC, ATL, or Office type libraries. The original project files remain for upstream synchronization; CI builds `modern/addin.cpp`, not the old Visual Studio solution or committed DLLs.
+Pushing to `outlook-2024-stability` builds x64 on GitHub Actions. The job compiles a release DLL with the static MSVC runtime, runs a COM/window-lifecycle smoke test, exercises per-user registration, and uploads a zip plus SHA-256 file as an artifact. The GitHub-hosted runner does not need Outlook, MFC, ATL, or Office type libraries. The original project files remain for upstream synchronization; CI builds `modern/addin.cpp`, not the old Visual Studio solution or committed DLLs.
 
-To publish a release after a successful Windows test, tag a commit on this branch with a `v` prefix and push the tag. The workflow verifies that the tag commit is an ancestor of the branch and publishes both packages to GitHub Releases. GitHub Actions must be enabled and permitted to create releases. Manual `workflow_dispatch` is available once the workflow exists on the default branch; branch pushes work immediately.
+To publish a release after a successful Windows test, tag a commit on this branch with a `v` prefix and push the tag. The workflow verifies that the tag commit is an ancestor of the branch and publishes the x64 package to GitHub Releases. GitHub Actions must be enabled and permitted to create releases. Manual `workflow_dispatch` is available once the workflow exists on the default branch; branch pushes work immediately.
 
-From a Visual Studio 2022 Developer Command Prompt, x64 or x86 as appropriate:
+From a Visual Studio 2022 Developer Command Prompt, x64:
 ```bat
 cl /nologo /std:c++17 /O2 /MT /EHsc /DUNICODE /D_UNICODE /LD modern\addin.cpp /link /DEF:modern\exports.def /OUT:KeepOutlookRunning.dll
 ```
