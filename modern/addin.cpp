@@ -237,17 +237,17 @@ static const wchar_t* const ProgClsidKey = L"Software\\Classes\\KeepOutlookRunni
 extern "C" BOOL WINAPI DllMain(HINSTANCE module, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH) { g_module=module; } return TRUE;
 }
-extern "C" __declspec(dllexport) HRESULT __stdcall DllCanUnloadNow() { return (!g_objects && !g_locks) ? S_OK : S_FALSE; }
-extern "C" __declspec(dllexport) HRESULT __stdcall DllGetClassObject(REFCLSID clsid, REFIID iid, void** out) {
+extern "C" HRESULT __stdcall DllCanUnloadNow() { return (!g_objects && !g_locks) ? S_OK : S_FALSE; }
+extern "C" HRESULT __stdcall DllGetClassObject(REFCLSID clsid, REFIID iid, void** out) {
     if (!out) return E_POINTER; *out=nullptr; if (clsid != CLSID_Connect) return CLASS_E_CLASSNOTAVAILABLE;
     auto factory=new (std::nothrow) Factory(); if (!factory) return E_OUTOFMEMORY;
     HRESULT hr=factory->QueryInterface(iid,out); factory->Release(); return hr;
 }
-extern "C" __declspec(dllexport) HRESULT __stdcall DllUnregisterServer() {
+extern "C" HRESULT __stdcall DllUnregisterServer() {
     HRESULT first=RemoveKey(AddinKey), hr=RemoveKey(ComKey); if (SUCCEEDED(first)) first=hr;
     hr=RemoveKey(ProgKey); if (SUCCEEDED(first)) first=hr; return first;
 }
-extern "C" __declspec(dllexport) HRESULT __stdcall DllRegisterServer() {
+extern "C" HRESULT __stdcall DllRegisterServer() {
     wchar_t path[32768]; DWORD n=GetModuleFileNameW(g_module,path,_countof(path));
     if (!n || n >= _countof(path)) return HRESULT_FROM_WIN32(n ? ERROR_INSUFFICIENT_BUFFER : GetLastError());
     HRESULT hr=SetString(ComKey,nullptr,L"Keep Outlook Running");
@@ -260,4 +260,4 @@ extern "C" __declspec(dllexport) HRESULT __stdcall DllRegisterServer() {
     if (SUCCEEDED(hr)) hr=SetDword(AddinKey,L"LoadBehavior",3);
     return hr;
 }
-extern "C" __declspec(dllexport) HRESULT __stdcall DllInstall(BOOL install, LPCWSTR) { return install ? DllRegisterServer() : DllUnregisterServer(); }
+extern "C" HRESULT __stdcall DllInstall(BOOL install, LPCWSTR) { return install ? DllRegisterServer() : DllUnregisterServer(); }
