@@ -25,7 +25,7 @@ int wmain(int argc,wchar_t** argv) {
  WNDCLASSW wc={}; wc.lpfnWndProc=Proc; wc.hInstance=GetModuleHandleW(nullptr); wc.lpszClassName=L"rctrl_renwnd32";
  CHECK(RegisterClassW(&wc)); HWND w=CreateWindowExW(0,wc.lpszClassName,L"Mock Outlook",WS_OVERLAPPEDWINDOW|WS_VISIBLE,0,0,300,200,nullptr,nullptr,wc.hInstance,nullptr); CHECK(w);
  CHECK(SUCCEEDED(addin->OnConnection(nullptr,0,nullptr,nullptr))); SendMessageW(w,WM_SYSCOMMAND,SC_CLOSE,0);
- CHECK(IsIconic(w)); CHECK(closes==0); SendMessageW(w,WM_CLOSE,0); CHECK(closes==1);
+ CHECK(IsIconic(w)); CHECK(closes==0); SendMessageW(w,WM_CLOSE,0,0); CHECK(closes==1);
  CHECK(SUCCEEDED(addin->OnDisconnection(0,nullptr))); CHECK(can()==S_FALSE);
  addin->Release(); CHECK(can()==S_OK); SendMessageW(w,WM_SYSCOMMAND,SC_CLOSE,0); CHECK(closes==2);
  DestroyWindow(w); FreeLibrary(mod); CoUninitialize(); std::puts("PASS: COM lifecycle, minimize, explicit close and unhook"); return 0;
